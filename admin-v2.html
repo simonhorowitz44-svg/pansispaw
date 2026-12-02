@@ -2462,16 +2462,48 @@ function openClientMoney(ownerId) {
   `);
 }
 
+/* `date` used to be todayISO() with nothing asking otherwise, so a payment was
+   always stamped with the day it was typed rather than the day the money
+   arrived. That is not cosmetic: `settledBefore` and the credit that comes off
+   an invoice both key on this date. In October a batch of historical payments
+   was keyed in and every one landed dated October, so months-old money read as
+   fresh credit, cancelled the next invoice to nothing and blocked four clients
+   from being billed at all. Ask for the date, default it to today, and keep
+   createdAt as the record of when it was entered. */
 async function addPayment(ownerId, suggested) {
   const o = ownerById(ownerId); if (!o) return;
-  const raw = prompt(`How much did ${o.name} pay?`, suggested ? String(Math.round(suggested)) : '');
-  if (raw === null) return;
-  const amount = parseFloat(String(raw).replace(/[^\d.]/g, ''));
-  if (!(amount > 0)) return toast('Enter an amount');
-  const method = (prompt('How? (bank, cash, card…)', 'bank') || 'bank').trim().slice(0, 30);
-  DB.payments.push({ id: uid(), ownerId, amount, date: todayISO(), method, note: '', createdAt: new Date().toISOString() });
-  await save(DB); openClientMoney(ownerId);
-  toast(`${money(amount)} recorded for ${o.name}`);
+  return new Promise(resolve => {
+    /* payThenReceipt awaits this before reopening the invoice, so cancelling
+       has to settle the promise too or that caller waits forever. */
+    window.__cancelPayment = () => { closeSheet(); resolve(); };
+    window.__savePayment = async () => {
+      const amount = parseFloat(String(document.getElementById('payAmount').value).replace(/[^\d.]/g, ''));
+      if (!(amount > 0)) return toast('Enter an amount');
+      const date = document.getElementById('payDate').value;
+      if (!date) return toast('When did it arrive?');
+      /* Money cannot arrive tomorrow, and a typo here is the whole bug above. */
+      if (date > todayISO()) return toast("That's in the future — check the date");
+      const method = (document.getElementById('payMethod').value || 'bank').trim().slice(0, 30);
+      DB.payments.push({ id: uid(), ownerId, amount, date, method, note: '',
+                         createdAt: new Date().toISOString() });
+      await save(DB); closeSheet(); openClientMoney(ownerId);
+      toast(`${money(amount)} recorded for ${o.name}${date === todayISO() ? '' : ', dated ' + fmtDateShort(date)}`);
+      resolve();
+    };
+    openSheet(`<h2 class="sheet-title">Record a payment</h2>
+      <p class="sheet-sub">From ${escapeHtml(o.name)}.</p>
+      <div class="field-group"><label>How much</label>
+        <input class="field" type="number" inputmode="decimal" id="payAmount"
+               value="${suggested > 0 ? Math.round(suggested) : ''}" placeholder="e.g. 180"></div>
+      <div class="field-group"><label>When it arrived</label>
+        <input class="field" type="date" id="payDate" value="${todayISO()}" max="${todayISO()}"></div>
+      <p class="sub small" style="margin:-6px 0 12px">The day the money actually landed, not today — it
+        decides which invoice this comes off.</p>
+      <div class="field-group"><label>How</label>
+        <input class="field" id="payMethod" value="bank" placeholder="bank, cash, card…"></div>
+      <button class="btn primary block" onclick="__savePayment()">Record it</button>
+      <button class="btn ghost block mt-2" onclick="__cancelPayment()">Cancel</button>`);
+  });
 }
 
 async function removePayment(id) {
