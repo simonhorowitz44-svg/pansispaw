@@ -987,7 +987,16 @@ export function blockers(db, inv, biz, asAt, opts = {}) {
   const out = [];
   if (!biz || !biz.bsb || !biz.acct) out.push('No bank details on file');
   if (!inv.owner.email)              out.push('No email address for this client');
-  if (inv.warnings.length)           out.push(inv.warnings.length + ' line needs checking');
+  /* A bare count told nobody anything. "1 line needs checking" was all she got
+     — on the booking sheet it arrives as a toast with nowhere to click, and in
+     the list it sat next to a summary link that doesn't show the warning
+     either. So the reason travels with the blocker: one warning is quoted in
+     full, several are counted and then listed, because the first of five is
+     not the answer. */
+  if (inv.warnings.length)
+    out.push(inv.warnings.length === 1
+      ? inv.warnings[0]
+      : `${inv.warnings.length} lines need checking — ` + inv.warnings.join(' '));
   if (inv.nothingDue && !opts.allowSummary)
                                      out.push('Nothing to pay — this is a summary, not an invoice');
   /* A deposit is asked for before the stay by definition, so "still has a

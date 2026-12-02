@@ -239,7 +239,14 @@ console.log('\nWhat is safe to send unattended');
       .some(x => /summary/.test(x)));
   t('a vanished pack holds the invoice back for a person',
      C.blockers(d4, C.buildInvoice(d4,'own_bruna_3',{asAt:'2026-09-16'}), BIZ, '2026-09-16')
-      .some(x => /needs checking/.test(x)));
+      .some(x => /pack that no longer exists/.test(x)));
+  /* The blocker used to be the bare count "1 line needs checking", which named
+     neither the dog, the date nor the reason — and on the booking sheet it
+     arrives as a toast with nothing to click. Whatever it says, it has to say
+     why. */
+  t('a single warning is quoted in full, not counted',
+     C.blockers(d4, C.buildInvoice(d4,'own_bruna_3',{asAt:'2026-09-16'}), BIZ, '2026-09-16')
+      .some(x => /check it before sending/.test(x) && !/^1 line/.test(x)));
   t('missing bank details stop everything',
      C.sendableInvoices(d4, { ...BIZ, bsb:'' }, { asAt:'2026-09-16' }).length === 0);
 }
